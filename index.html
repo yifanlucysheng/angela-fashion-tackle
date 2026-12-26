@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Angela’s Grab and Dash</title>
+<meta name="claude:search" content="A pixel-art arcade game where you play Angela, a pink-haired girl chasing runners and swiping only the accessories that fit her style and wishlist. Use arrow keys and space, or drag and tap. A pastel, kitsch chase and dress-up game.">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ffe6f0;--card:#fff8fb;--ink:#5a2a4a;--hot:#c93d7d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#2a1830;--card:#3a2342;--ink:#ffe3f1;--hot:#ff8fc0}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#2a1830;--card:#3a2342;--ink:#ffe3f1;--hot:#ff8fc0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px 'Pixelify Sans',monospace}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:2rem;color:var(--hot);margin:0}
+p{margin:8px 0}
+.box{border:4px solid var(--ink);background:var(--card);box-shadow:6px 6px 0 var(--hot)}
+#stage{position:relative}
+canvas{width:100%;display:block;image-rendering:pixelated;touch-action:none}
+#msg{position:absolute;left:0;right:0;top:8px;text-align:center;pointer-events:none}
+#msg span{background:var(--card);padding:4px 10px}
+#msg span:empty{display:none}
+#hud{padding:8px 10px;margin:14px 0}
+#hud i{display:inline-block;width:10px;height:10px;border:2px solid var(--ink);margin:0 4px 0 12px}
+button{font:700 1.1rem 'Pixelify Sans',monospace;background:var(--hot);color:var(--card);border:4px solid var(--ink);padding:10px 24px;margin:16px 12px 0 0;cursor:pointer}
+button:active{transform:translate(2px,2px)}
+</style>
+</head>
+<body>
+<main>
+<h1>Angela’s Grab and Dash</h1>
+<p>Move with arrows, WASD or by dragging. Press Space or Grab next to a runner. Angela loves pastels and frills, and only takes what’s on her wishlist.</p>
+<div id="hud" class="box" aria-live="polite"></div>
+<div id="stage" class="box"><canvas id="c" width="200" height="150" aria-label="Game street"></canvas><div id="msg" aria-live="polite"><span></span></div></div>
+<button id="grab">Grab</button><button id="start">Start game</button>
+</main>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),hud=document.getElementById('hud'),out=document.querySelector('#msg span');
+const style={pink:'#ff7fb6',lilac:'#b99af0',mint:'#7fdcc0',butter:'#ffd95e',blue:'#86c5f5'};
+const colors={...style,black:'#333038',brown:'#8a5a3c',grey:'#8d8d96'};
+const names={bow:'bow',glasses:'glasses',pearls:'pearls',skirt:'frilly skirt',bag:'handbag',warmers:'leg warmers'};
+const items=Object.keys(names),pick=a=>a[Math.random()*a.length|0];
+let me,npcs,wish,worn,score,time,on=false,over=false,target=null,msgT=0,spawnT=0,best=0,keys={},last=0,shown='';
+try{best=+localStorage.getItem('angelaBest')||0}catch(e){}
+function newWish(){wish=[...items].sort(()=>Math.random()-.5).slice(0,3).map(i=>({i,col:pick(Object.keys(style))}))}
+function reset(){me={x:100,y:80};npcs=[];worn={};score=0;time=60;target=null;over=false;newWish()}
+function spawn(){
+ const left=Math.random()<.5,w=Math.random()<.5?pick(wish):{i:pick(items),col:pick(Object.keys(colors))};
+ npcs.push({x:left?-12:212,y:28+Math.random()*104,v:(left?1:-1)*(24+Math.random()*24),i:w.i,col:w.col,has:true,hair:pick(['#3b2a22','#c98a3d','#222034'])})
+}
+function say(t){out.textContent=t;msgT=1.8}
+const dist=n=>Math.hypot(n.x-me.x,n.y-me.y);
+function grab(){
+ if(!on)return;
+ const n=npcs.filter(n=>n.has&&dist(n)<18).sort((a,b)=>dist(a)-dist(b))[0];
+ if(!n)return say('Too far away');
+ if(!style[n.col])return say('“Not my style.”');
+ const k=wish.findIndex(w=>w.i===n.i&&w.col===n.col);
+ if(k<0)return say('“Cute, but not today.”');
+ wish.splice(k,1);worn[n.i]=n.col;n.has=false;n.v*=1.8;score+=10;say('“Mine now!”');
+ if(!wish.length){score+=20;time+=15;newWish();say('Outfit complete! +15 seconds')}
+}
+const R=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+const O=(x,y,w,h,col)=>{R(x-1,y-1,w+2,h+2,'#5a2a4a');R(x,y,w,h,col)};
+function item(i,col,x,y){
+ const k=colors[col];
+ if(i==='bow'){O(x-7,y-17,5,4,k);O(x+2,y-17,5,4,k);O(x-1,y-16,2,2,k)}
+ if(i==='glasses'){O(x-4,y-9,3,3,k);O(x+1,y-9,3,3,k);R(x-1,y-8,2,1,'#5a2a4a')}
+ if(i==='pearls'){R(x-5,y-3,10,3,'#5a2a4a');for(let d=-4;d<5;d+=2)R(x+d,y-2,1,1,k)}
+ if(i==='skirt'){O(x-5,y+3,10,3,k);O(x-7,y+6,14,2,k);for(let d=-6;d<7;d+=3)R(x+d,y+8,2,1,k)}
+ if(i==='bag'){R(x+7,y,5,1,k);R(x+7,y,1,3,k);R(x+11,y,1,3,k);O(x+6,y+3,7,5,k)}
+ if(i==='warmers'){O(x-5,y+9,4,4,k);O(x+1,y+9,4,4,k)}
+}
+function person(n,angela){
+ const x=Math.round(n.x),y=Math.round(n.y),hair=angela?'#ff9ecb':n.hair;
+ R(x-7,y+13,14,2,'#0002');
+ if(angela){O(x-7,y-13,14,15,hair);R(x-9,y-4,2,9,hair);R(x+7,y-4,2,9,hair)}else O(x-6,y-13,12,7,hair);
+ R(x-4,y+6,3,8,'#f2c4a4');R(x+1,y+6,3,8,'#f2c4a4');
+ O(x-4,y-2,8,8,angela?'#fff':'#c9c3d6');
+ R(x-5,y-11,10,8,'#f2c4a4');R(x-5,y-12,10,2,hair);
+ R(x-3,y-8,2,2,'#3a1d33');R(x+1,y-8,2,2,'#3a1d33');
+ if(angela){R(x-5,y-6,2,1,'#ff6f9f');R(x+3,y-6,2,1,'#ff6f9f');R(x-1,y-5,2,1,'#c93d7d');
+  if(!worn.skirt)O(x-5,y+4,10,3,'#b99af0');R(x+3,y-12,3,1,'#ffd95e');R(x+4,y-13,1,3,'#ffd95e')}
+}
+function draw(){
+ for(let x=0;x<200;x+=10)for(let y=0;y<150;y+=10)R(x,y,10,10,(x+y)%20?'#f8d7e8':'#fbe6f1');
+ R(0,0,200,12,'#d9c7f2');R(0,142,200,8,'#d9c7f2');
+ for(let x=8;x<200;x+=24){R(x,4,3,3,'#fff');R(x+1,3,1,5,'#fff');R(x+12,145,3,3,'#7fdcc0')}
+ [...npcs,me].sort((a,b)=>a.y-b.y).forEach(n=>{
+  const a=n===me;person(n,a);
+  if(a)for(const i of items){if(worn[i])item(i,worn[i],Math.round(n.x),Math.round(n.y))}
+  else if(n.has)item(n.i,n.col,Math.round(n.x),Math.round(n.y));
+  if(a){R(Math.round(n.x)-2,Math.round(n.y)-23,5,2,'#c93d7d');R(Math.round(n.x)-1,Math.round(n.y)-21,3,1,'#c93d7d')}
+ });
+ const h=`Score ${score} &nbsp; Time ${Math.ceil(Math.max(time,0))}<br>Wishlist:`+wish.map(w=>`<i style="background:${style[w.col]}"></i>${w.col} ${names[w.i]}`).join('');
+ if(h!==shown)hud.innerHTML=shown=h;
+ if(!on)out.textContent=over?`Time! Score ${score}, best ${best}`:'Press Start game';
+ else if(msgT<=0)out.textContent='';
+}
+function loop(t){
+ const d=Math.min((t-last)/1000,.05);last=t;
+ if(on){
+  let dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0),dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+  if(target&&dist(target)>2){dx=target.x-me.x;dy=target.y-me.y}
+  const m=Math.hypot(dx,dy)||1;
+  me.x=Math.max(9,Math.min(188,me.x+dx/m*65*d));me.y=Math.max(25,Math.min(134,me.y+dy/m*65*d));
+  if((spawnT-=d)<0){spawn();spawnT=.8}
+  npcs.forEach(n=>n.x+=n.v*d);npcs=npcs.filter(n=>n.x>-15&&n.x<215);
+  msgT-=d;
+  if((time-=d)<=0){on=false;over=true;best=Math.max(best,score);try{localStorage.setItem('angelaBest',best)}catch(e){}}
+ }
+ draw();requestAnimationFrame(loop)
+}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;if(k===' '||k.startsWith('arrow')){e.preventDefault();if(k===' '&&!e.repeat)grab()}});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+const point=e=>{const r=c.getBoundingClientRect();target={x:(e.clientX-r.left)*200/r.width,y:(e.clientY-r.top)*150/r.height}};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);point(e)};
+c.onpointermove=e=>{if(target)point(e)};
+c.onpointerup=c.onpointercancel=()=>target=null;
+document.getElementById('grab').onpointerdown=grab;
+document.getElementById('start').onclick=e=>{reset();on=true;msgT=0;e.target.blur()};
+reset();requestAnimationFrame(t=>{last=t;loop(t)});
+</script>
+</body>
+</html>
